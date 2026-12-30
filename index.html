@@ -250,7 +250,7 @@
   .loading-overlay {
     position: absolute;
     inset: 0;
-    background: rgba(253, 246, 236, 0.85);
+    background: rgba(253, 246, 236, 0.88);
     border-radius: 14px;
     display: none;
     flex-direction: column;
@@ -379,6 +379,30 @@
     font-weight: 800;
     cursor: pointer;
   }
+  .secondary-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 14px;
+    border: none;
+    background: #8a7360;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    margin-bottom: 8px;
+  }
+  .sub-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 14px;
+    border: none;
+    background: #d97706;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    margin-bottom: 8px;
+  }
   .toggle-row {
     display: flex;
     justify-content: space-between;
@@ -412,7 +436,7 @@
 <body>
 <div class="app">
   <div class="header">
-    <button class="icon-btn" id="menuBtn" title="보드 크기 및 난이도 선택">←</button>
+    <button class="icon-btn" id="menuBtn" title="크기 및 난이도 선택">←</button>
     <div class="stats">
       <div>
         <div class="stat-label">레벨</div>
@@ -485,17 +509,20 @@
   </div>
 </div>
 
+<!-- 크기 및 난이도 선택 모달 -->
 <div class="modal-bg" id="sizeModal">
   <div class="modal">
     <h2>크기 및 난이도 선택</h2>
-    <div class="section-label">난이도</div>
+    <div class="section-label">난이도 (논리 복잡도)</div>
     <div class="size-grid" id="diffGrid"></div>
     <div class="section-label">보드 크기 (7×7 ~ 12×12)</div>
     <div class="size-grid" id="sizeGrid"></div>
-    <button class="primary-btn" id="closeSizeBtn">새 게임 시작</button>
+    <button class="primary-btn" id="closeSizeBtn" style="margin-bottom:8px;">다른 판 만들기</button>
+    <button class="secondary-btn" id="cancelSizeBtn" style="margin-bottom:0;">닫기</button>
   </div>
 </div>
 
+<!-- 설정 모달 -->
 <div class="modal-bg" id="settingModal">
   <div class="modal">
     <h2>설정</h2>
@@ -507,11 +534,13 @@
       <span>무한 레벨 진행 (크기 자동 증가)</span>
       <input type="checkbox" id="autoSizeToggle" />
     </div>
-    <button class="primary-btn" id="restartBtn" style="margin-bottom:8px; background:#8a7360;">현재 판 다시 시작</button>
+    <button class="secondary-btn" id="restartBtn">현재 판 다시 시작</button>
+    <button class="sub-btn" id="newBoardBtn">다른 판 만들기</button>
     <button class="primary-btn" id="closeSettingBtn">닫기</button>
   </div>
 </div>
 
+<!-- 클리어 / 실패 모달 -->
 <div class="modal-bg" id="resultModal">
   <div class="modal">
     <h2 id="resultTitle">클리어!</h2>
@@ -530,7 +559,7 @@ const PALETTE = [
 ];
 
 const DIFF_LABELS = { easy: "쉬움", normal: "보통", hard: "어려움" };
-const SAVE_KEY = "meowdoku_personal_v4";
+const SAVE_KEY = "meowdoku_personal_v5";
 
 // 백그라운드 유일해 + 순수 논리 퍼즐 생성 워커
 const WORKER_CODE = `
@@ -564,7 +593,7 @@ function generateSolution(n) {
   return cols;
 }
 
-function generateRegions(n, solution) {
+function generateRegions(n, solution, difficulty) {
   const grid = Array.from({ length: n }, () => new Array(n).fill(-1));
   const frontiers = [];
   for (let r = 0; r < n; r++) {
@@ -575,8 +604,12 @@ function generateRegions(n, solution) {
   const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
   let filled = n;
   const total = n * n;
-  // 영역 크기 편차를 주어 논리적 시작점(작은 영역) 유도
-  const weights = Array.from({ length: n }, (_, i) => (i < 2 ? 0.35 : 1.0));
+
+  // 쉬움은 작은 영역(단서)을 더 많이 유도, 어려움은 균등하게 분산
+  const smallCnt = difficulty === "easy" ? 3 : difficulty === "normal" ? 2 : 1;
+  const smallWeight = difficulty === "easy" ? 0.22 : difficulty === "normal" ? 0.35 : 0.65;
+  const weights = Array.from({ length: n }, (_, i) => (i < smallCnt ? smallWeight : 1.0));
+
   while (filled < total) {
     let reg = Math.floor(Math.random() * n);
     if (Math.random() > weights[reg] && filled < total - n) continue;
@@ -603,11 +636,12 @@ function generateRegions(n, solution) {
   return grid;
 }
 
-// 순수 논리 솔버 (추측 없이 풀리면 유일해 100% 보장)
-function solvePureLogic(n, regions) {
+// 순수 논리 솔버: maxTier (2=쉬움, 3=보통, 4=어려움)
+function solvePureLogic(n, regions, maxTier) {
   const cand = Array.from({ length: n }, () => new Uint8Array(n).fill(1));
   const placed = new Int8Array(n).fill(-1);
   let placedCount = 0;
+  let maxUsedTier = 1;
 
   function placeCat(r, c) {
     if (placed[r] === c) return true;
@@ -630,13 +664,16 @@ function solvePureLogic(n, regions) {
   while (progress && placedCount < n) {
     progress = false;
 
-    // 1. 행/열/영역 단일 후보
+    // Tier 1: 행/열/영역 단일 후보
     for (let r = 0; r < n; r++) {
       if (placed[r] !== -1) continue;
       let cnt = 0, lc = -1;
       for (let c = 0; c < n; c++) if (cand[r][c]) { cnt++; lc = c; }
-      if (cnt === 0) return { solved: false, cand };
-      if (cnt === 1) { placeCat(r, lc); progress = true; }
+      if (cnt === 0) return { solved: false, cand, maxUsedTier };
+      if (cnt === 1) {
+        if (!placeCat(r, lc)) return { solved: false, cand, maxUsedTier };
+        progress = true;
+      }
     }
     for (let c = 0; c < n; c++) {
       let cnt = 0, lr = -1, already = false;
@@ -645,8 +682,11 @@ function solvePureLogic(n, regions) {
         if (cand[r][c]) { cnt++; lr = r; }
       }
       if (already) continue;
-      if (cnt === 0) return { solved: false, cand };
-      if (cnt === 1) { placeCat(lr, c); progress = true; }
+      if (cnt === 0) return { solved: false, cand, maxUsedTier };
+      if (cnt === 1) {
+        if (!placeCat(lr, c)) return { solved: false, cand, maxUsedTier };
+        progress = true;
+      }
     }
     const regCells = Array.from({ length: n }, () => []);
     for (let r = 0; r < n; r++) {
@@ -655,17 +695,20 @@ function solvePureLogic(n, regions) {
       }
     }
     for (let reg = 0; reg < n; reg++) {
-      // 이미 배치된 영역 확인
       let hasCat = false;
       for (let r = 0; r < n; r++) if (placed[r] !== -1 && regions[r][placed[r]] === reg) { hasCat = true; break; }
       if (hasCat) continue;
       const cells = regCells[reg];
-      if (cells.length === 0) return { solved: false, cand };
-      if (cells.length === 1) { placeCat(cells[0][0], cells[0][1]); progress = true; }
+      if (cells.length === 0) return { solved: false, cand, maxUsedTier };
+      if (cells.length === 1) {
+        if (!placeCat(cells[0][0], cells[0][1])) return { solved: false, cand, maxUsedTier };
+        progress = true;
+      }
     }
     if (progress) continue;
+    if (maxTier < 2) break;
 
-    // 2. 교차 소거 (영역의 모든 후보가 같은 행 또는 같은 열에 있으면 해당 행/열의 타 영역 제거)
+    // Tier 2: 교차 소거 (영역의 모든 후보가 같은 행 또는 같은 열)
     for (let reg = 0; reg < n; reg++) {
       const cells = regCells[reg];
       if (cells.length < 2) continue;
@@ -676,18 +719,25 @@ function solvePureLogic(n, regions) {
       }
       if (sameR !== -1) {
         for (let c = 0; c < n; c++) {
-          if (cand[sameR][c] && regions[sameR][c] !== reg) { cand[sameR][c] = 0; progress = true; }
+          if (cand[sameR][c] && regions[sameR][c] !== reg) {
+            cand[sameR][c] = 0; progress = true;
+            if (maxUsedTier < 2) maxUsedTier = 2;
+          }
         }
       }
       if (sameC !== -1) {
         for (let r = 0; r < n; r++) {
-          if (cand[r][sameC] && regions[r][sameC] !== reg) { cand[r][sameC] = 0; progress = true; }
+          if (cand[r][sameC] && regions[r][sameC] !== reg) {
+            cand[r][sameC] = 0; progress = true;
+            if (maxUsedTier < 2) maxUsedTier = 2;
+          }
         }
       }
     }
     if (progress) continue;
+    if (maxTier < 3) break;
 
-    // 3. 공통 인접 소거 (어떤 영역의 모든 후보와 8방위로 맞닿은 외부 칸 제거)
+    // Tier 3: 공통 인접 소거
     for (let reg = 0; reg < n; reg++) {
       const cells = regCells[reg];
       if (cells.length < 2 || cells.length > 6) continue;
@@ -701,13 +751,17 @@ function solvePureLogic(n, regions) {
               break;
             }
           }
-          if (touchAll) { cand[r][c] = 0; progress = true; }
+          if (touchAll) {
+            cand[r][c] = 0; progress = true;
+            if (maxUsedTier < 3) maxUsedTier = 3;
+          }
         }
       }
     }
     if (progress) continue;
+    if (maxTier < 4) break;
 
-    // 4. 2영역-2행 / 2영역-2열 쌍 소거
+    // Tier 4: 2영역-2행 / 2영역-2열 쌍 소거
     const regRowMask = new Int32Array(n);
     const regColMask = new Int32Array(n);
     for (let reg = 0; reg < n; reg++) {
@@ -729,6 +783,7 @@ function solvePureLogic(n, regions) {
               for (let c = 0; c < n; c++) {
                 if (cand[r][c] && regions[r][c] !== a && regions[r][c] !== b) {
                   cand[r][c] = 0; progress = true;
+                  if (maxUsedTier < 4) maxUsedTier = 4;
                 }
               }
             }
@@ -741,6 +796,7 @@ function solvePureLogic(n, regions) {
               for (let r = 0; r < n; r++) {
                 if (cand[r][c] && regions[r][c] !== a && regions[r][c] !== b) {
                   cand[r][c] = 0; progress = true;
+                  if (maxUsedTier < 4) maxUsedTier = 4;
                 }
               }
             }
@@ -750,7 +806,7 @@ function solvePureLogic(n, regions) {
     }
   }
 
-  return { solved: placedCount === n, cand };
+  return { solved: placedCount === n, cand, maxUsedTier };
 }
 
 function isRegionConnectedWithout(n, regions, reg, remR, remC, seedR, seedC) {
@@ -780,19 +836,28 @@ function isRegionConnectedWithout(n, regions, reg, remR, remC, seedR, seedC) {
   return seen === total;
 }
 
-function generateLogicPuzzle(n) {
+function generateLogicPuzzle(n, difficulty) {
+  const maxTier = difficulty === "easy" ? 2 : difficulty === "normal" ? 3 : 4;
+  const minTier = difficulty === "hard" ? 3 : 1;
   const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const sol = generateSolution(n);
-    const regs = generateRegions(n, sol);
+  let fallbackVerified = null;
 
-    // 모호한 후보 칸의 경계를 최대 25회 조정해 순수 논리 유일해로 수렴
-    for (let step = 0; step < 25; step++) {
-      const res = solvePureLogic(n, regs);
+  for (let attempt = 0; attempt < 1500; attempt++) {
+    const sol = generateSolution(n);
+    const regs = generateRegions(n, sol, difficulty);
+
+    for (let step = 0; step < 30; step++) {
+      const res = solvePureLogic(n, regs, maxTier);
       if (res.solved) {
-        return { solution: sol, regions: regs };
+        if (res.maxUsedTier >= minTier) {
+          return { solution: sol, regions: regs };
+        }
+        if (!fallbackVerified) {
+          fallbackVerified = { solution: sol, regions: regs.map(row => row.slice()) };
+        }
+        break;
       }
-      // 아직 후보로 남은 오답 칸 수집
+
       const ambig = [];
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
@@ -820,55 +885,58 @@ function generateLogicPuzzle(n) {
       }
       if (!mutated) break;
     }
+    if (fallbackVerified && attempt > 40) return fallbackVerified;
   }
-  // 안전 폴백
-  const sol = generateSolution(n);
-  return { solution: sol, regions: generateRegions(n, sol) };
+
+  // 극히 드문 경우 Tier 4로 재시도해 100% 유일해만 반환
+  return generateLogicPuzzle(n, "hard");
 }
 
 self.onmessage = function(e) {
-  const { id, size } = e.data;
-  const puzzle = generateLogicPuzzle(size);
-  self.postMessage({ id, size, puzzle });
+  const { id, size, difficulty } = e.data;
+  const puzzle = generateLogicPuzzle(size, difficulty);
+  self.postMessage({ id, size, difficulty, puzzle });
 };
 `;
 
 const worker = new Worker(URL.createObjectURL(new Blob([WORKER_CODE], { type: "application/javascript" })));
 const pendingJobs = new Map();
 let jobSeq = 0;
-const prefetchCache = new Map(); // size -> puzzle
+const prefetchCache = new Map(); // "size_difficulty" -> puzzle
 
 worker.onmessage = (e) => {
-  const { id, size, puzzle } = e.data;
+  const { id, size, difficulty, puzzle } = e.data;
   const resolver = pendingJobs.get(id);
   if (resolver) {
     pendingJobs.delete(id);
     resolver(puzzle);
   } else {
-    prefetchCache.set(size, puzzle);
+    prefetchCache.set(`${size}_${difficulty}`, puzzle);
   }
 };
 
-function requestPuzzle(size) {
-  if (prefetchCache.has(size)) {
-    const p = prefetchCache.get(size);
-    prefetchCache.delete(size);
-    prefetchNext(size);
+function requestPuzzle(size, difficulty) {
+  const key = `${size}_${difficulty}`;
+  if (prefetchCache.has(key)) {
+    const p = prefetchCache.get(key);
+    prefetchCache.delete(key);
+    prefetchNext(size, difficulty);
     return Promise.resolve(p);
   }
   return new Promise((resolve) => {
     const id = ++jobSeq;
     pendingJobs.set(id, (puzzle) => {
       resolve(puzzle);
-      prefetchNext(size);
+      prefetchNext(size, difficulty);
     });
-    worker.postMessage({ id, size });
+    worker.postMessage({ id, size, difficulty });
   });
 }
 
-function prefetchNext(size) {
-  if (prefetchCache.has(size)) return;
-  worker.postMessage({ id: 0, size });
+function prefetchNext(size, difficulty) {
+  const key = `${size}_${difficulty}`;
+  if (prefetchCache.has(key)) return;
+  worker.postMessage({ id: 0, size, difficulty });
 }
 
 let state = {
@@ -880,7 +948,6 @@ let state = {
   solution: [],
   regions: [],
   board: [],
-  initialBoard: [],
   history: [],
   autoX: true,
   autoSize: false,
@@ -914,9 +981,6 @@ function loadState() {
     const saved = JSON.parse(raw);
     if (saved && saved.size && saved.solution && saved.regions && saved.board) {
       state = { ...state, ...saved };
-      if (!state.initialBoard || state.initialBoard.length !== state.size) {
-        state.initialBoard = Array.from({ length: state.size }, () => Array(state.size).fill(0));
-      }
       return true;
     }
   } catch (e) {}
@@ -935,14 +999,6 @@ function showToast(msg) {
   el.classList.add("show");
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => el.classList.remove("show"), 1300);
-}
-
-function shuffle(arr) {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
 }
 
 function buildBoardDOM() {
@@ -1028,7 +1084,7 @@ async function createNewPuzzle(size, difficulty = state.difficulty) {
   const loader = document.getElementById("loadingOverlay");
   loader.classList.add("show");
 
-  const { solution, regions } = await requestPuzzle(size);
+  const { solution, regions } = await requestPuzzle(size, difficulty);
 
   state.size = size;
   state.difficulty = difficulty;
@@ -1038,20 +1094,6 @@ async function createNewPuzzle(size, difficulty = state.difficulty) {
   state.regions = regions;
   state.board = Array.from({ length: size }, () => Array(size).fill(0));
 
-  let preCount = 0;
-  if (difficulty === "easy") preCount = Math.max(2, Math.floor(size * 0.3));
-  else if (difficulty === "normal") preCount = size >= 10 ? 2 : 1;
-
-  if (preCount > 0) {
-    const rows = shuffle([...Array(size).keys()]).slice(0, preCount);
-    for (const r of rows) {
-      const c = state.solution[r];
-      state.board[r][c] = 2;
-      applyAutoX(r, c);
-    }
-  }
-
-  state.initialBoard = state.board.map(row => [...row]);
   saveState();
   buildBoardDOM();
   updateUI();
@@ -1284,6 +1326,8 @@ document.getElementById("closeSizeBtn").onclick = () => {
   sizeModal.classList.remove("open");
   createNewPuzzle(selectedSize, selectedDiff);
 };
+document.getElementById("cancelSizeBtn").onclick = () => sizeModal.classList.remove("open");
+
 document.getElementById("settingBtn").onclick = () => settingModal.classList.add("open");
 document.getElementById("closeSettingBtn").onclick = () => settingModal.classList.remove("open");
 document.getElementById("autoXToggle").onchange = (e) => {
@@ -1298,9 +1342,13 @@ document.getElementById("restartBtn").onclick = () => {
   settingModal.classList.remove("open");
   state.lives = 3;
   state.history = [];
-  state.board = state.initialBoard.map(row => [...row]);
+  state.board = Array.from({ length: state.size }, () => Array(state.size).fill(0));
   saveState();
   updateUI();
+};
+document.getElementById("newBoardBtn").onclick = () => {
+  settingModal.classList.remove("open");
+  createNewPuzzle(state.size, state.difficulty);
 };
 
 function openResult(win) {
@@ -1318,7 +1366,7 @@ function openResult(win) {
     } else {
       state.lives = 3;
       state.history = [];
-      state.board = state.initialBoard.map(row => [...row]);
+      state.board = Array.from({ length: state.size }, () => Array(state.size).fill(0));
       saveState();
       updateUI();
     }
@@ -1331,7 +1379,7 @@ if (!loadState()) {
 } else {
   buildBoardDOM();
   updateUI();
-  prefetchNext(state.size);
+  prefetchNext(state.size, state.difficulty);
 }
 </script>
 </body>
