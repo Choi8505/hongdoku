@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Meowdoku" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#fdf6ec" />
+<title>Meowdoku</title>
+<style>
+  :root {
+    --bg: #fdf6ec;
+    --card: #ffffff;
+    --text: #5b4636;
+    --sub: #8a7360;
+    --shadow: 0 3px 10px rgba(91, 70, 54, 0.12);
+    --badge: #e53935;
+    --accent: #f59e0b;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    color: var(--text);
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 480px;
+    height: 100dvh;
+    margin: 0 auto;
+    padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+  }
+
+  .header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 2px 4px;
+  }
+
+  .icon-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: none;
+    background: var(--card);
+    box-shadow: var(--shadow);
+    color: #9e7e67;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  .icon-btn:active { transform: scale(0.92); }
+
+  .stats {
+    display: flex;
+    gap: 28px;
+    text-align: center;
+  }
+  .stat-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--sub);
+  }
+  .stat-val {
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--text);
+    line-height: 1.15;
+  }
+
+  .lives {
+    display: flex;
+    gap: 8px;
+    margin: 2px 0 6px;
+  }
+  .fish {
+    font-size: 24px;
+    transition: transform 0.2s, opacity 0.2s;
+    filter: drop-shadow(0 2px 2px rgba(217, 119, 6, 0.25));
+  }
+  .fish.lost {
+    opacity: 0.2;
+    filter: grayscale(1);
+    transform: scale(0.85);
+  }
+
+  .rules {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .rule-box {
+    background: #f5ebe0;
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--text);
+  }
+  .mini-grid {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: #d8c8b8;
+    padding: 1px;
+    border-radius: 3px;
+    font-size: 6px;
+    font-weight: 900;
+  }
+  .mini-grid span {
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9e5a47;
+  }
+  .mini-grid span.c { background: #fde68a; }
+
+  .cat-strip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: #f7efe5;
+    padding: 6px 12px;
+    border-radius: 16px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .cat-dot {
+    width: 20px;
+    height: 18px;
+    transition: transform 0.2s, opacity 0.2s;
+  }
+  .cat-dot svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .cat-dot.done {
+    opacity: 0.28;
+    transform: scale(0.82);
+  }
+
+  .board-wrap {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    max-width: 430px;
+    background: #fffdf9;
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 4px 14px rgba(91, 70, 54, 0.1);
+    touch-action: none;
+  }
+
+  .board {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    gap: 3px;
+  }
+
+  .cell {
+    border-radius: 6px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.08s;
+    overflow: hidden;
+  }
+  .cell:active { transform: scale(0.94); }
+
+  .cell.hint-pulse {
+    animation: pulse 0.9s infinite alternate;
+    box-shadow: inset 0 0 0 3px #fff, 0 0 10px rgba(245, 158, 11, 0.9);
+    z-index: 2;
+  }
+  @keyframes pulse {
+    from { transform: scale(0.96); }
+    to { transform: scale(1.02); }
+  }
+
+  .cell.error {
+    animation: shake 0.28s;
+    box-shadow: inset 0 0 0 3px #e53935;
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+
+  .mark-x {
+    width: 56%;
+    height: 56%;
+    pointer-events: none;
+  }
+  .mark-cat {
+    width: 78%;
+    height: 78%;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.18));
+  }
+
+  .items {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 10px 8px 4px;
+  }
+  .item-btn {
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    border: none;
+    background: var(--card);
+    box-shadow: 0 4px 12px rgba(91, 70, 54, 0.14);
+    font-size: 29px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  .item-btn:active { transform: scale(0.92); }
+  .badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 12px;
+    background: var(--badge);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  }
+  .badge.free {
+    background: #22c55e;
+    font-size: 11px;
+  }
+
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(50, 36, 25, 0.45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 20px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: 100%;
+    max-width: 320px;
+    background: #fffdf9;
+    border-radius: 20px;
+    padding: 22px 20px;
+    text-align: center;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  }
+  .modal h2 { margin: 0 0 10px; font-size: 20px; }
+  .modal p { margin: 0 0 16px; color: var(--sub); font-size: 14px; }
+  .size-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .size-btn {
+    padding: 10px 0;
+    border-radius: 12px;
+    border: 2px solid #e6d7c8;
+    background: #fff;
+    color: var(--text);
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .size-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 14px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 4px;
+    font-size: 14px;
+    font-weight: 700;
+    border-bottom: 1px solid #f0e6db;
+    margin-bottom: 12px;
+  }
+  .toast {
+    position: fixed;
+    top: 86px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(66, 48, 35, 0.92);
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 200;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <button class="icon-btn" id="menuBtn" title="보드 크기 선택">←</button>
+    <div class="stats">
+      <div>
+        <div class="stat-label">레벨</div>
+        <div class="stat-val" id="levelVal">1</div>
+      </div>
+      <div>
+        <div class="stat-label">점수</div>
+        <div class="stat-val" id="scoreVal">0</div>
+      </div>
+    </div>
+    <button class="icon-btn" id="settingBtn" title="설정">⚙️</button>
+  </div>
+
+  <div class="lives" id="livesBar"></div>
+
+  <div class="rules">
+    <div class="rule-box">
+      <div class="mini-grid">
+        <span>X</span><span>X</span><span>X</span>
+        <span>X</span><span class="c">🐱</span><span>X</span>
+        <span>X</span><span>X</span><span>X</span>
+      </div>
+      <div>색깔당 고양이 1마리</div>
+    </div>
+    <div class="rule-box">
+      <div class="mini-grid">
+        <span>X</span><span class="c">🐱</span><span>X</span>
+        <span></span><span>X</span><span></span>
+        <span></span><span>X</span><span></span>
+      </div>
+      <div>행과 열마다 고양이 1마리</div>
+    </div>
+    <div class="rule-box">
+      <div class="mini-grid">
+        <span>X</span><span>X</span><span>X</span>
+        <span>X</span><span class="c">🐱</span><span>X</span>
+        <span>X</span><span>X</span><span>X</span>
+      </div>
+      <div>고양이 인접 불가</div>
+    </div>
+  </div>
+
+  <div class="cat-strip" id="catStrip"></div>
+
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+  </div>
+
+  <div class="items">
+    <button class="item-btn" id="hintBtn" title="힌트">
+      💡<span class="badge">∞</span>
+    </button>
+    <button class="item-btn" id="mouseBtn" title="불가능한 칸 자동 X">
+      🐭<span class="badge free">FREE</span>
+    </button>
+    <button class="item-btn" id="catBtn" title="정답 고양이 1마리 배치">
+      🐱<span class="badge">∞</span>
+    </button>
+    <button class="item-btn" id="undoBtn" title="되돌리기">
+      ↩️<span class="badge" id="undoBadge">0</span>
+    </button>
+  </div>
+</div>
+
+<div class="modal-bg" id="sizeModal">
+  <div class="modal">
+    <h2>보드 크기 선택</h2>
+    <p>7×7 ~ 12×12 무한 생성</p>
+    <div class="size-grid" id="sizeGrid"></div>
+    <button class="primary-btn" id="closeSizeBtn">새 게임 시작</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="settingModal">
+  <div class="modal">
+    <h2>설정</h2>
+    <div class="toggle-row">
+      <span>고양이 놓을 때 자동 X 표시</span>
+      <input type="checkbox" id="autoXToggle" checked />
+    </div>
+    <div class="toggle-row">
+      <span>무한 레벨 진행 (크기 자동 증가)</span>
+      <input type="checkbox" id="autoSizeToggle" />
+    </div>
+    <button class="primary-btn" id="restartBtn" style="margin-bottom:8px; background:#8a7360;">현재 판 다시 시작</button>
+    <button class="primary-btn" id="closeSettingBtn">닫기</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="resultModal">
+  <div class="modal">
+    <h2 id="resultTitle">클리어!</h2>
+    <p id="resultDesc">다음 판을 바로 시작합니다.</p>
+    <button class="primary-btn" id="nextLevelBtn">다음 레벨</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const PALETTE = [
+  "#f4d365", "#d96e6e", "#84c76a", "#52a69c",
+  "#6cb6ec", "#8562b8", "#c674ab", "#de923b",
+  "#a3b18a", "#e07a5f", "#7d98c4", "#d4a373",
+];
+
+const SAVE_KEY = "meowdoku_personal_v2";
+
+let state = {
+  level: 1,
+  score: 0,
+  size: 8,
+  lives: 3,
+  solution: [],
+  regions: [],
+  board: [],
+  history: [],
+  autoX: true,
+  autoSize: false,
+};
+
+let cellEls = [];
+
+const X_SVG = `<svg viewBox="0 0 24 24" class="mark-x">
+  <path d="M5 5 L19 19 M19 5 L5 19" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+</svg>`;
+
+const CAT_SVG = `<svg viewBox="0 0 64 64" class="mark-cat">
+  <path d="M12 24 L16 8 L28 18 Q32 17 36 18 L48 8 L52 24 Q58 32 54 44 Q49 56 32 56 Q15 56 10 44 Q6 32 12 24Z" fill="#3b2c22"/>
+  <circle cx="23" cy="34" r="4" fill="#fff"/>
+  <circle cx="41" cy="34" r="4" fill="#fff"/>
+  <circle cx="23" cy="34" r="2" fill="#222"/>
+  <circle cx="41" cy="34" r="2" fill="#222"/>
+  <path d="M29 41 L35 41 L32 45Z" fill="#f4a29e"/>
+</svg>`;
+
+function miniCatDotSVG(color) {
+  return `<svg viewBox="0 0 24 20">
+    <path d="M3 8 L5 2 L9 6 Q12 5 15 6 L19 2 L21 8 Q23 12 21 16 Q18 19 12 19 Q6 19 3 16 Q1 12 3 8Z" fill="${color}"/>
+  </svg>`;
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const saved = JSON.parse(raw);
+    if (saved && saved.size && saved.solution && saved.regions && saved.board) {
+      state = { ...state, ...saved };
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  } catch (e) {}
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => el.classList.remove("show"), 1300);
+}
+
+// 1) 정답 고양이 배치 생성 (행·열 중복 금지 + 8방위 인접 금지)
+function generateSolution(n) {
+  const cols = new Array(n).fill(-1);
+  const used = new Array(n).fill(false);
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function dfs(r) {
+    if (r === n) return true;
+    const order = shuffle([...Array(n).keys()]);
+    for (const c of order) {
+      if (used[c]) continue;
+      if (r > 0 && Math.abs(cols[r - 1] - c) <= 1) continue;
+      cols[r] = c;
+      used[c] = true;
+      if (dfs(r + 1)) return true;
+      used[c] = false;
+      cols[r] = -1;
+    }
+    return false;
+  }
+
+  dfs(0);
+  return cols;
+}
+
+// 2) 정답 고양이 위치에서 연결된 색상 영역 생성
+function generateRegions(n, solution) {
+  const grid = Array.from({ length: n }, () => Array(n).fill(-1));
+  const frontiers = [];
+  for (let r = 0; r < n; r++) {
+    const c = solution[r];
+    grid[r][c] = r;
+    frontiers.push([[r, c]]);
+  }
+
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let filled = n;
+  const total = n * n;
+
+  while (filled < total) {
+    const reg = Math.floor(Math.random() * n);
+    const list = frontiers[reg];
+    if (list.length === 0) continue;
+
+    const idx = Math.floor(Math.random() * list.length);
+    const [r, c] = list[idx];
+    const neighbors = [];
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < n && nc >= 0 && nc < n && grid[nr][nc] === -1) {
+        neighbors.push([nr, nc]);
+      }
+    }
+    if (neighbors.length === 0) {
+      list.splice(idx, 1);
+      continue;
+    }
+    const [nr, nc] = neighbors[Math.floor(Math.random() * neighbors.length)];
+    grid[nr][nc] = reg;
+    list.push([nr, nc]);
+    filled++;
+  }
+  return grid;
+}
+
+// 3) 현재 배치된 고양이 + 새 위치 (addR, addC)를 포함하는 유효한 해 탐색
+function findValidSolutionWithPlacement(addR, addC) {
+  const n = state.size;
+  const fixed = [[addR, addC]];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (state.board[r][c] === 2) fixed.push([r, c]);
+    }
+  }
+
+  const placed = new Array(n).fill(-1);
+  const colUsed = new Array(n).fill(false);
+  const regUsed = new Array(n).fill(false);
+
+  for (const [r, c] of fixed) {
+    const reg = state.regions[r][c];
+    if (placed[r] !== -1 || colUsed[c] || regUsed[reg]) return null;
+    placed[r] = c;
+    colUsed[c] = true;
+    regUsed[reg] = true;
+  }
+
+  // 고정된 고양이들 간 8방위 인접 검사
+  for (let i = 0; i < fixed.length; i++) {
+    for (let j = i + 1; j < fixed.length; j++) {
+      if (Math.abs(fixed[i][0] - fixed[j][0]) <= 1 && Math.abs(fixed[i][1] - fixed[j][1]) <= 1) {
+        return null;
+      }
+    }
+  }
+
+  let nodes = 0;
+  const maxNodes = 30000;
+
+  function dfs(r) {
+    if (++nodes > maxNodes) return false;
+    if (r === n) return true;
+    if (placed[r] !== -1) {
+      if (r > 0 && Math.abs(placed[r - 1] - placed[r]) <= 1) return false;
+      return dfs(r + 1);
+    }
+    for (let c = 0; c < n; c++) {
+      if (colUsed[c]) continue;
+      if (r > 0 && Math.abs(placed[r - 1] - c) <= 1) continue;
+      if (r < n - 1 && placed[r + 1] !== -1 && Math.abs(placed[r + 1] - c) <= 1) continue;
+      const reg = state.regions[r][c];
+      if (regUsed[reg]) continue;
+
+      placed[r] = c;
+      colUsed[c] = regUsed[reg] = true;
+      if (dfs(r + 1)) return true;
+      placed[r] = -1;
+      colUsed[c] = regUsed[reg] = false;
+    }
+    return false;
+  }
+
+  return dfs(0) ? placed : null;
+}
+
+// 보드 DOM 최초 1회 생성 (드래그 중 DOM 재생성 방지)
+function buildBoardDOM() {
+  const boardEl = document.getElementById("board");
+  boardEl.style.gridTemplateColumns = `repeat(${state.size}, 1fr)`;
+  boardEl.innerHTML = "";
+  cellEls = Array.from({ length: state.size }, () => Array(state.size));
+
+  for (let r = 0; r < state.size; r++) {
+    for (let c = 0; c < state.size; c++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      cell.dataset.val = "-1";
+      const reg = state.regions[r][c];
+      cell.style.background = PALETTE[reg % PALETTE.length];
+      boardEl.appendChild(cell);
+      cellEls[r][c] = cell;
+    }
+  }
+}
+
+// 변경된 셀과 상단 UI만 부분 갱신
+function updateUI() {
+  document.getElementById("levelVal").textContent = state.level;
+  document.getElementById("scoreVal").textContent = state.score;
+  document.getElementById("undoBadge").textContent = state.history.length;
+  document.getElementById("autoXToggle").checked = state.autoX;
+  document.getElementById("autoSizeToggle").checked = state.autoSize;
+
+  const livesBar = document.getElementById("livesBar");
+  livesBar.innerHTML = "";
+  for (let i = 0; i < 3; i++) {
+    const span = document.createElement("span");
+    span.className = "fish" + (i >= state.lives ? " lost" : "");
+    span.textContent = "🐟";
+    livesBar.appendChild(span);
+  }
+
+  const placedRegions = new Set();
+  for (let r = 0; r < state.size; r++) {
+    for (let c = 0; c < state.size; c++) {
+      const val = state.board[r][c];
+      if (val === 2) placedRegions.add(state.regions[r][c]);
+      const cell = cellEls[r][c];
+      if (cell && Number(cell.dataset.val) !== val) {
+        cell.dataset.val = String(val);
+        cell.innerHTML = val === 1 ? X_SVG : val === 2 ? CAT_SVG : "";
+      }
+    }
+  }
+
+  const strip = document.getElementById("catStrip");
+  strip.innerHTML = "";
+  for (let reg = 0; reg < state.size; reg++) {
+    const d = document.createElement("div");
+    d.className = "cat-dot" + (placedRegions.has(reg) ? " done" : "");
+    d.innerHTML = miniCatDotSVG(PALETTE[reg % PALETTE.length]);
+    strip.appendChild(d);
+  }
+}
+
+function createNewPuzzle(size) {
+  state.size = size;
+  state.lives = 3;
+  state.history = [];
+  state.board = Array.from({ length: size }, () => Array(size).fill(0));
+  state.solution = generateSolution(size);
+  state.regions = generateRegions(size, state.solution);
+  saveState();
+  buildBoardDOM();
+  updateUI();
+}
+
+function pushHistory() {
+  state.history.push(state.board.map(row => [...row]));
+  if (state.history.length > 50) state.history.shift();
+}
+
+function applyAutoX(r, c) {
+  const n = state.size;
+  const reg = state.regions[r][c];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === r && j === c) continue;
+      const sameRow = i === r;
+      const sameCol = j === c;
+      const sameReg = state.regions[i][j] === reg;
+      const touch = Math.abs(i - r) <= 1 && Math.abs(j - c) <= 1;
+      if ((sameRow || sameCol || sameReg || touch) && state.board[i][j] === 0) {
+        state.board[i][j] = 1;
+      }
+    }
+  }
+}
+
+function checkWin() {
+  let cats = 0;
+  for (let r = 0; r < state.size; r++) {
+    for (let c = 0; c < state.size; c++) {
+      if (state.board[r][c] === 2) cats++;
+    }
+  }
+  return cats === state.size;
+}
+
+function handleCellTap(r, c) {
+  const cur = state.board[r][c];
+  if (cur === 2) return;
+
+  if (cur === 0) {
+    pushHistory();
+    state.board[r][c] = 1;
+  } else if (cur === 1) {
+    // 현재 보드와 모순되지 않는 유효 해가 있는지 검사 (다중 해 허용)
+    const validSol = (state.solution[r] === c)
+      ? state.solution
+      : findValidSolutionWithPlacement(r, c);
+
+    if (validSol) {
+      pushHistory();
+      state.solution = validSol;
+      state.board[r][c] = 2;
+      state.score += 10;
+      if (state.autoX) applyAutoX(r, c);
+      if (navigator.vibrate) navigator.vibrate(25);
+    } else {
+      state.lives--;
+      if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+      showToast("여기는 고양이가 올 수 없어요!");
+      updateUI();
+      const target = cellEls[r][c];
+      if (target) {
+        target.classList.remove("error");
+        void target.offsetWidth;
+        target.classList.add("error");
+      }
+      if (state.lives <= 0) {
+        setTimeout(() => openResult(false), 300);
+      }
+      saveState();
+      return;
+    }
+  }
+
+  saveState();
+  updateUI();
+  if (checkWin()) {
+    state.score += state.size * 20;
+    saveState();
+    setTimeout(() => openResult(true), 250);
+  }
+}
+
+// 터치 드래그 (시작 칸 포함 연속 X 표시 / 지우기)
+let isDragging = false;
+let dragMoved = false;
+let dragTargetVal = 1;
+let startCell = null;
+let lastCellKey = "";
+
+const boardEl = document.getElementById("board");
+
+boardEl.addEventListener("pointerdown", (e) => {
+  const cell = e.target.closest(".cell");
+  if (!cell) return;
+  const r = +cell.dataset.r;
+  const c = +cell.dataset.c;
+  isDragging = true;
+  dragMoved = false;
+  startCell = { r, c };
+  lastCellKey = `${r},${c}`;
+  dragTargetVal = state.board[r][c] === 0 ? 1 : 0;
+});
+
+boardEl.addEventListener("pointermove", (e) => {
+  if (!isDragging || !startCell) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const cell = el && el.closest ? el.closest(".cell") : null;
+  if (!cell) return;
+  const r = +cell.dataset.r;
+  const c = +cell.dataset.c;
+  const key = `${r},${c}`;
+  if (key === lastCellKey) return;
+
+  if (!dragMoved) {
+    dragMoved = true;
+    pushHistory();
+    if (state.board[startCell.r][startCell.c] !== 2) {
+      state.board[startCell.r][startCell.c] = dragTargetVal;
+    }
+  }
+  lastCellKey = key;
+  if (state.board[r][c] !== 2) {
+    state.board[r][c] = dragTargetVal;
+  }
+  updateUI();
+});
+
+function finishPointer() {
+  if (!isDragging) return;
+  isDragging = false;
+  if (dragMoved) {
+    saveState();
+  } else if (startCell) {
+    handleCellTap(startCell.r, startCell.c);
+  }
+  startCell = null;
+}
+
+window.addEventListener("pointerup", finishPointer);
+window.addEventListener("pointercancel", finishPointer);
+
+// 하단 아이템 4개
+document.getElementById("hintBtn").addEventListener("click", () => {
+  const missing = [];
+  for (let r = 0; r < state.size; r++) {
+    const c = state.solution[r];
+    if (state.board[r][c] !== 2) missing.push([r, c]);
+  }
+  if (missing.length === 0) return;
+  const [r, c] = missing[Math.floor(Math.random() * missing.length)];
+  const cell = cellEls[r][c];
+  if (cell) {
+    cell.classList.add("hint-pulse");
+    showToast("반짝이는 칸이 정답 고양이 위치입니다!");
+    setTimeout(() => cell.classList.remove("hint-pulse"), 2400);
+  }
+});
+
+document.getElementById("mouseBtn").addEventListener("click", () => {
+  pushHistory();
+  for (let r = 0; r < state.size; r++) {
+    for (let c = 0; c < state.size; c++) {
+      if (state.board[r][c] === 2) applyAutoX(r, c);
+    }
+  }
+  const wrongs = [];
+  for (let r = 0; r < state.size; r++) {
+    for (let c = 0; c < state.size; c++) {
+      if (state.board[r][c] === 0 && state.solution[r] !== c) wrongs.push([r, c]);
+    }
+  }
+  const count = Math.min(3, wrongs.length);
+  for (let i = 0; i < count; i++) {
+    const idx = Math.floor(Math.random() * wrongs.length);
+    const [r, c] = wrongs.splice(idx, 1)[0];
+    state.board[r][c] = 1;
+  }
+  saveState();
+  updateUI();
+  showToast(count > 0 ? `쥐가 빈칸 ${count}곳을 X로 정리했어요!` : "정리할 칸을 모두 표시했어요!");
+});
+
+document.getElementById("catBtn").addEventListener("click", () => {
+  const missing = [];
+  for (let r = 0; r < state.size; r++) {
+    const c = state.solution[r];
+    if (state.board[r][c] !== 2) missing.push([r, c]);
+  }
+  if (missing.length === 0) return;
+  pushHistory();
+  const [r, c] = missing[Math.floor(Math.random() * missing.length)];
+  state.board[r][c] = 2;
+  if (state.autoX) applyAutoX(r, c);
+  saveState();
+  updateUI();
+  if (checkWin()) {
+    state.score += state.size * 20;
+    saveState();
+    setTimeout(() => openResult(true), 250);
+  }
+});
+
+document.getElementById("undoBtn").addEventListener("click", () => {
+  if (state.history.length === 0) {
+    showToast("되돌릴 기록이 없어요.");
+    return;
+  }
+  state.board = state.history.pop();
+  saveState();
+  updateUI();
+});
+
+// 모달 제어
+const sizeModal = document.getElementById("sizeModal");
+const settingModal = document.getElementById("settingModal");
+const resultModal = document.getElementById("resultModal");
+let selectedSize = state.size;
+
+function buildSizeGrid() {
+  const grid = document.getElementById("sizeGrid");
+  grid.innerHTML = "";
+  for (let s = 7; s <= 12; s++) {
+    const btn = document.createElement("button");
+    btn.className = "size-btn" + (s === selectedSize ? " active" : "");
+    btn.textContent = `${s} × ${s}`;
+    btn.onclick = () => {
+      selectedSize = s;
+      buildSizeGrid();
+    };
+    grid.appendChild(btn);
+  }
+}
+
+document.getElementById("menuBtn").onclick = () => {
+  selectedSize = state.size;
+  buildSizeGrid();
+  sizeModal.classList.add("open");
+};
+document.getElementById("closeSizeBtn").onclick = () => {
+  sizeModal.classList.remove("open");
+  createNewPuzzle(selectedSize);
+};
+document.getElementById("settingBtn").onclick = () => settingModal.classList.add("open");
+document.getElementById("closeSettingBtn").onclick = () => settingModal.classList.remove("open");
+document.getElementById("autoXToggle").onchange = (e) => {
+  state.autoX = e.target.checked;
+  saveState();
+};
+document.getElementById("autoSizeToggle").onchange = (e) => {
+  state.autoSize = e.target.checked;
+  saveState();
+};
+document.getElementById("restartBtn").onclick = () => {
+  settingModal.classList.remove("open");
+  state.lives = 3;
+  state.history = [];
+  state.board = Array.from({ length: state.size }, () => Array(state.size).fill(0));
+  saveState();
+  updateUI();
+};
+
+function openResult(win) {
+  document.getElementById("resultTitle").textContent = win ? `레벨 ${state.level} 클리어! 🎉` : "물고기 소진! 😢";
+  document.getElementById("resultDesc").textContent = win ? `현재 점수: ${state.score}점` : "다시 도전해 볼까요?";
+  document.getElementById("nextLevelBtn").textContent = win ? "다음 레벨" : "다시 시작";
+  document.getElementById("nextLevelBtn").onclick = () => {
+    resultModal.classList.remove("open");
+    if (win) {
+      state.level++;
+      if (state.autoSize && state.size < 12 && state.level % 3 === 1) {
+        state.size++;
+      }
+      createNewPuzzle(state.size);
+    } else {
+      state.lives = 3;
+      state.history = [];
+      state.board = Array.from({ length: state.size }, () => Array(state.size).fill(0));
+      saveState();
+      updateUI();
+    }
+  };
+  resultModal.classList.add("open");
+}
+
+if (!loadState()) {
+  createNewPuzzle(8);
+} else {
+  buildBoardDOM();
+  updateUI();
+}
+</script>
+</body>
+</html>
